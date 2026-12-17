@@ -236,7 +236,7 @@ mutually exclusive. The generated files still need to be built into
 shared libraries before `analyze(..., compiled=True)` can load them —
 see `cloud_compile()` for the one-call end-to-end path.
 
-#### cloud_compile(analyzer: str = "parse-en-us", dispatcher_url: Optional[str] = None, kb_only: bool = False, analyzer_only: bool = False, develop: bool = False, poll_interval: float = 2.0, timeout: float = 1800, skip_local_compile: bool = False)
+#### cloud_compile(analyzer: str = "parse-en-us", dispatcher_url: Optional[str] = None, kb_only: bool = False, analyzer_only: bool = False, develop: bool = False, poll_interval: float = 2.0, timeout: float = 1800, skip_local_compile: bool = False, platform: Optional[str] = None)
 End-to-end compile via the public nlp-compile-service cloud build:
 runs `compile()` to produce the C++ trees, tars them up, submits to a
 Cloudflare-Worker dispatcher, polls the GitHub-Actions runner build,
@@ -252,6 +252,14 @@ VSCode NLP++ extension uses; override per-call to point at a
 self-hosted deployment. `timeout` caps the wait for the runner build
 (default 30 minutes — GitHub-Actions Windows free-tier queues can
 stall 5-10 minutes before the build even starts).
+
+`platform` picks the runner that builds the library: `windows`,
+`macos-arm64`, `macos-x86_64`, `linux-22.04` or `linux-latest`. By
+default it is this machine's platform, and every Linux builds on
+`linux-22.04`, whose library needs glibc 2.35 or newer (Ubuntu 22.04+,
+Debian 12+). Pass it, or set the `NLPPLUS_CLOUD_PLATFORM` environment
+variable, when the library will run on a different machine from the
+one that builds it, e.g. a Docker image.
 
 #### copy_library_analyzers(self, to_dir: str, overwrite: bool=True)
 This function copies the NLPPlus library analyzers into a safe

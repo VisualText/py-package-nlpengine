@@ -436,7 +436,8 @@ class Engine:
                       develop: bool = False,
                       poll_interval: float = 2.0,
                       timeout: float = 30 * 60,
-                      skip_local_compile: bool = False) -> Path:
+                      skip_local_compile: bool = False,
+                      platform: Optional[str] = None) -> Path:
         """End-to-end compile: codegen + cloud build + stage into bin/.
 
         Runs :meth:`compile` to produce the analyzer's ``run/`` + ``kb/``
@@ -464,6 +465,11 @@ class Engine:
           timeout: max seconds to wait for the runner build.
           skip_local_compile: if True, assume ``run/`` and ``kb/``
             already exist under the analyzer dir.
+          platform: the runner to build on (see ``cloud.PLATFORM_KEYS``)
+            when the library will run on another machine, e.g. a Docker
+            image.  Default: the ``NLPPLUS_CLOUD_PLATFORM`` environment
+            variable, else this host's platform (``linux-22.04`` on
+            every Linux).
         """
         # Import here so the rest of the package keeps working in
         # environments that don't have an `urllib`-friendly TLS stack.
@@ -473,7 +479,7 @@ class Engine:
             dispatcher_url=dispatcher_url or cloud.DEFAULT_DISPATCHER_URL,
             kb_only=kb_only, analyzer_only=analyzer_only, develop=develop,
             poll_interval=poll_interval, timeout=timeout,
-            skip_local_compile=skip_local_compile,
+            skip_local_compile=skip_local_compile, platform=platform,
         )
     
     def input_text(self, analyzer_name: PathLike, file_name: PathLike) -> str:
@@ -662,7 +668,8 @@ def cloud_compile(analyzer: str = "parse-en-us",
                   develop: bool = False,
                   poll_interval: float = 2.0,
                   timeout: float = 30 * 60,
-                  skip_local_compile: bool = False):
+                  skip_local_compile: bool = False,
+                  platform: Optional[str] = None):
     """Compile an analyzer end-to-end via the public nlp-compile-service.
 
     Wraps :meth:`Engine.cloud_compile` — see that method for the full
@@ -674,7 +681,7 @@ def cloud_compile(analyzer: str = "parse-en-us",
         analyzer, dispatcher_url=dispatcher_url, kb_only=kb_only,
         analyzer_only=analyzer_only, develop=develop,
         poll_interval=poll_interval, timeout=timeout,
-        skip_local_compile=skip_local_compile,
+        skip_local_compile=skip_local_compile, platform=platform,
     )
 
 

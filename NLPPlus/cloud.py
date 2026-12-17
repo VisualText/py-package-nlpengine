@@ -105,33 +105,77 @@ class CloudCompileError(RuntimeError):
     """
 
 
-def cloud_platform_key() -> str:
+#: Runner labels accepted by ``compile-analyzer.yml`` in nlp-compile-service.
+PLATFORM_KEYS = (
+    "windows",
+    "macos-arm64",
+    "macos-x86_64",
+    "linux-20.04",
+    "linux-22.04",
+    "linux-latest",
+)
+
+#: Environment variable that overrides :func:`cloud_platform_key`, for
+#: building on one machine (a laptop, CI) a library that runs on another
+#: (a Docker image).
+PLATFORM_ENV_VAR = "NLPPLUS_CLOUD_PLATFORM"
+
+# The Linux runner every Linux host builds on by default, and the glibc
+# it links the library against.  A library built against an older glibc
+# loads on any newer one, so the oldest runner suits every host; picking
+# the runner by distro name sent Debian, Ubuntu 24.04 and every other
+# distro to linux-latest, whose glibc is newer than theirs (issue #52).
+_LINUX_DEFAULT = "linux-22.04"
+_LINUX_DEFAULT_GLIBC = (2, 35)
+
+
+def _host_glibc() -> Optional[Tuple[int, int]]:
+    """The host's glibc version, or None if it isn't glibc (e.g. musl)."""
+    lib, ver = platform.libc_ver()
+    if lib != "glibc" or not ver:
+        return None
+    try:
+        major, minor = ver.split(".")[:2]
+        return int(major), int(minor)
+    except ValueError:
+        return None
+
+
+def cloud_platform_key(override: Optional[str] = None) -> str:
     """Return the runner label the dispatcher routes to for this host.
 
-    Mirrors ``compile.ts:cloudPlatformKey``.  These strings are the
-    inputs accepted by ``compile-analyzer.yml`` in nlp-compile-service.
+    ``override`` (or, failing that, the ``NLPPLUS_CLOUD_PLATFORM``
+    environment variable) names the runner outright; it must be one of
+    :data:`PLATFORM_KEYS`.  Otherwise Windows and macOS map to their
+    runner, and every Linux host to ``linux-22.04`` (glibc 2.35), whose
+    library loads on that glibc or any newer one.
     """
+    key = override or os.environ.get(PLATFORM_ENV_VAR)
+    if key:
+        if key not in PLATFORM_KEYS:
+            raise CloudCompileError(
+                f"Unknown cloud-compile platform {key!r}; expected one of "
+                f"{', '.join(PLATFORM_KEYS)}"
+            )
+        return key
     if sys.platform.startswith("win"):
         return "windows"
     if sys.platform == "darwin":
         return "macos-arm64" if platform.machine() == "arm64" else "macos-x86_64"
     if sys.platform.startswith("linux"):
-        # /etc/os-release is the portable identifier across distros.
-        # Fall back to "linux-latest" if we can't parse a version we know.
-        try:
-            with open("/etc/os-release", "rt") as fh:
-                osr = fh.read()
-            for line in osr.splitlines():
-                if line.startswith("VERSION_ID="):
-                    v = line.split("=", 1)[1].strip().strip('"')
-                    if v == "20.04":
-                        return "linux-20.04"
-                    if v == "22.04":
-                        return "linux-22.04"
-                    break
-        except OSError:
-            pass
-        return "linux-latest"
+        glibc = _host_glibc()
+        if glibc is None:
+            LOGGER.warning(
+                "This host does not use glibc; a library built on %s "
+                "may not load here", _LINUX_DEFAULT,
+            )
+        elif glibc < _LINUX_DEFAULT_GLIBC:
+            LOGGER.warning(
+                "This host has glibc %d.%d, but a library built on %s "
+                "needs glibc %d.%d or newer, so it may not load here",
+                glibc[0], glibc[1], _LINUX_DEFAULT, *_LINUX_DEFAULT_GLIBC,
+            )
+        return _LINUX_DEFAULT
     raise CloudCompileError(
         f"Unsupported platform for cloud compile: {sys.platform}"
     )
@@ -363,6 +407,7 @@ def cloud_compile(
     poll_interval: float = 2.0,
     timeout: float = 30 * 60,
     skip_local_compile: bool = False,
+    platform: Optional[str] = None,
 ) -> Path:
     """Compile an analyzer end-to-end via the nlp-compile-service cloud.
 
@@ -391,11 +436,17 @@ def cloud_compile(
         exist under the analyzer dir (e.g. from a prior call to
         :meth:`Engine.compile`).  Useful if you want to re-package and
         re-submit without regenerating the .cpp.
+      platform: the runner to build on, one of :data:`PLATFORM_KEYS`,
+        when the library will run on a different machine from this one.
+        Default: the ``NLPPLUS_CLOUD_PLATFORM`` environment variable, or
+        else :func:`cloud_platform_key` for this host.
     """
     if kb_only and analyzer_only:
         raise CloudCompileError(
             "kb_only and analyzer_only are mutually exclusive"
         )
+    # Before the local compile, so a bad platform name fails fast.
+    platform_key = cloud_platform_key(platform)
     if not skip_local_compile:
         analyzer_dir = engine.compile(
             analyzer_name, develop=develop, kb_only=kb_only,
@@ -414,7 +465,6 @@ def cloud_compile(
     from .bindings import engine_version  # type: ignore
 
     engine_ver = engine_version()
-    platform_key = cloud_platform_key()
 
     import tempfile
 
