@@ -61,7 +61,7 @@ jobs:
   build_wheels_macos:
     name: Build wheels on MacOS
     # Otherwise people with older Macs are out of luck
-    runs-on: macOS-latest
+    runs-on: macos-15
     # Uncomment for testing
     # if: false
 

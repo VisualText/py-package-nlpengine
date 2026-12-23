@@ -30,7 +30,7 @@ jobs:
         include:
           - os: windows-latest
             triplet: x64-windows-release
-          - os: macOS-latest
+          - os: macos-15
             triplet: arm64-osx-release
 
     steps:
