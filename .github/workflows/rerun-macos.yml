@@ -1,6 +1,6 @@
 # Re-run a macOS job that GitHub cancelled because no runner picked it up.
 #
-# "Build and upload to PyPI" builds the PyPI wheels on macOS-latest
+# "Build and upload to PyPI" builds the PyPI wheels on macos-15
 # (the hosted Apple Silicon pool).
 # When that pool is busy, GitHub cancels the job after ~15 minutes with
 # "The job was not acquired by Runner of type hosted even after multiple
