@@ -203,24 +203,58 @@ jobs:
           path: dist/*.tar.gz
           overwrite: true
 
+  # The macOS wheels are published on their own (release_macos,
+  # upload_pypi_macos). GitHub's Apple Silicon runners are often short: the
+  # macOS job is then cancelled before it starts, and v2.2.100 sat unpublished
+  # for two days with its Linux, Windows and source builds ready. So those go
+  # out as soon as they are built, and the macOS wheels are added to the same
+  # release when rerun-macos.yml (or a person) gets the macOS job a runner.
+  # Until then pip on a Mac builds from the sdist.
   release:
     name: Make release
     runs-on: ubuntu-latest
     needs:
       - build_sdist
-      # Comment the next three for testing
+      # Comment the next two for testing
       - build_wheels_linux
       - build_wheels_windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download sdist
+        uses: actions/download-artifact@v4
+        with:
+          name: cibw-sdist
+          path: dist
+      - name: Download Linux wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: cibw-wheels-linux
+          path: dist
+      - name: Download Windows wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: cibw-wheels-windows
+          path: dist
+      - name: List
+        run: find
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+
+  release_macos:
+    name: Add macOS wheels to release
+    runs-on: ubuntu-latest
+    needs:
+      - release
       - build_wheels_macos
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - name: Download artifacts
+      - name: Download macOS wheels
         uses: actions/download-artifact@v4
         with:
-          # unpacks all CIBW artifacts into dist/
-          pattern: cibw-*
+          name: cibw-wheels-macos
           path: dist
-          merge-multiple: true
       - name: List
         run: find
       - name: Release
@@ -231,10 +265,9 @@ jobs:
   upload_pypi:
     needs:
       - build_sdist
-      # Comment the next three for testing
+      # Comment the next two for testing
       - build_wheels_linux
       - build_wheels_windows
-      - build_wheels_macos
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -246,14 +279,40 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: cibw-*
+          name: cibw-sdist
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: cibw-wheels-linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: cibw-wheels-windows
+          path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           # A rerun after a partial upload (PyPI took the wheels, then refused the
           # sdist with "Project size too large") must upload only what is missing,
           # not stop at the first file that is already there.
+          skip-existing: true
+
+  upload_pypi_macos:
+    name: Upload macOS wheels to PyPI
+    needs:
+      - upload_pypi
+      - build_wheels_macos
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cibw-wheels-macos
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
           skip-existing: true
 
   # A failed tag build publishes nothing, yet the upstream "Update nlp-engine &
@@ -268,7 +327,9 @@ jobs:
       - build_wheels_windows
       - build_wheels_macos
       - release
+      - release_macos
       - upload_pypi
+      - upload_pypi_macos
     if: failure() && startsWith(github.ref, 'refs/tags/v')
     permissions:
       issues: write
