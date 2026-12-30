@@ -384,6 +384,35 @@ default analyzers and data, you can pass `initialize=True`:
     import NLPPlus
     NLPPlus.set_working_folder("somewhere/else", initialize=True)
 
+### Converting Analyzers to Dot Notation
+
+NLPPlus 2.2.109 and later let you write `L("con")` as `L.con`, and
+`N("pos",2)` as `N2.pos`. Both are valid. To convert the analyzers you
+already have, give the folder they are in:
+
+    nlpplus convert my-analyzers
+
+It checks on a copy that every analyzer still gives the same results, tells
+you what it found, and asks before it changes anything:
+
+    Found 20 analyzers. Checking that converting changes nothing in what they do...
+
+      19 are ready to convert. They give the same results as before.
+      1 will be left alone:
+        addresses: it already has a problem, before converting (Syntax error.)
+
+    Convert the 19 analyzers now? (y/n)
+
+The originals are saved in the `nlpplus-backups` folder of your home folder.
+To undo, copy them back.
+
+If your project uses an NLPPlus that is too old to read dot notation, the
+command says so and stops, so that you can update it first.
+
+If your system can't find `nlpplus`, use
+`python -m nlpplus_command convert my-analyzers`. For scripts, `--yes`
+converts without asking.
+
 ## Module Development
 
 This module is built using
